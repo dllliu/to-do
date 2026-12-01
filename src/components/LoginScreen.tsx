@@ -65,6 +65,17 @@ export function LoginScreen() {
             <button type="submit" disabled={pending} className={primary}>
               {pending ? 'Sending…' : 'Email me a sign-in link'}
             </button>
+            <button
+              type="button"
+              disabled={!email.trim()}
+              onClick={() => {
+                setSentTo(email.trim())
+                setError(null)
+              }}
+              className="text-sm text-stone-500 hover:text-stone-800 disabled:opacity-40 dark:hover:text-stone-200"
+            >
+              I already have a code
+            </button>
           </form>
         ) : (
           <form onSubmit={verifyCode} className="mt-8 flex flex-col gap-3">

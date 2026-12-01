@@ -13,9 +13,10 @@ export function LoginScreen() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const sendLink = async (e?: FormEvent) => {
+  const sendLink = async (e?: FormEvent<HTMLFormElement>) => {
     e?.preventDefault()
-    const address = (sentTo ?? email).trim()
+    const field = e?.currentTarget.elements.namedItem('email') as HTMLInputElement | null
+    const address = (sentTo ?? field?.value ?? email).trim()
     if (!address) return
     setPending(true)
     setError(null)
@@ -51,6 +52,7 @@ export function LoginScreen() {
         {sentTo === null ? (
           <form onSubmit={sendLink} className="mt-8 flex flex-col gap-3">
             <input
+              name="email"
               type="email"
               required
               autoFocus
@@ -67,12 +69,20 @@ export function LoginScreen() {
             </button>
             <button
               type="button"
-              disabled={!email.trim()}
-              onClick={() => {
-                setSentTo(email.trim())
+              onClick={(e) => {
+                // Read the field directly: iOS autofill can fill it without a change event.
+                const field = e.currentTarget.form?.elements.namedItem('email') as HTMLInputElement | null
+                const address = (field?.value ?? email).trim()
+                if (!address || !field?.checkValidity()) {
+                  field?.reportValidity()
+                  field?.focus()
+                  return
+                }
+                setEmail(address)
+                setSentTo(address)
                 setError(null)
               }}
-              className="text-sm text-stone-500 hover:text-stone-800 disabled:opacity-40 dark:hover:text-stone-200"
+              className="text-sm text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
             >
               I already have a code
             </button>

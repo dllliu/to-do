@@ -12,9 +12,9 @@ import {
 } from '@dnd-kit/core'
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BoardContext, containerId, type BoardValue } from './board'
+import { ACCENT, BoardContext, containerId, useBoard, type BoardValue } from './board'
 import { HistoryPanel } from './components/HistoryPanel'
-import { CheckIcon, CloseIcon, HistoryIcon, SettingsIcon, TrashIcon } from './components/icons'
+import { ArrowRightIcon, CheckIcon, CloseIcon, HistoryIcon, SettingsIcon, TrashIcon } from './components/icons'
 import { PasteImportDialog } from './components/PasteImportDialog'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Section } from './components/Section'
@@ -22,7 +22,7 @@ import { TaskRowPreview } from './components/TaskRow'
 import { ToastProvider, useToast } from './components/Toast'
 import { formatLong } from './lib/dates'
 import { isLocalMode, newTask } from './lib/repo'
-import { groupSection, positionBetween, type SectionGroups } from './lib/rollover'
+import { groupSection, positionsBetween, type SectionGroups } from './lib/rollover'
 import { useProfile, useTaskActions, useTasks, useToday } from './lib/tasks'
 import { SECTION_LABEL, SECTIONS, type Section as SectionId, type Task, type TaskPatch } from './lib/types'
 
@@ -43,7 +43,7 @@ function Board() {
   const [paste, setPaste] = useState<{ text: string; section: SectionId } | null>(null)
   const [panel, setPanel] = useState<'history' | 'settings' | null>(null)
   const [active, setActive] = useState<SectionId>('daily')
-  const [dragging, setDragging] = useState<Task | null>(null)
+  const [dragging, setDragging] = useState<{ task: Task; group: Task[] } | null>(null)
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set())
   const anchor = useRef<string | null>(null)
   const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
@@ -68,6 +68,14 @@ function Board() {
     },
     [tasks],
   )
+
+  /** Selected tasks in on-screen order (a selection never spans sections). */
+  const selectedInOrder = useCallback((): Task[] => {
+    const first = tasks.find((t) => selectedIds.has(t.id))
+    if (!first) return []
+    const { fresh, carried } = groups[first.section]
+    return [...fresh, ...carried].filter((t) => selectedIds.has(t.id))
+  }, [tasks, groups, selectedIds])
 
   const value: BoardValue = useMemo(() => {
     const remove = (task: Task) => {
@@ -146,8 +154,22 @@ function Board() {
         setExpandedId(null)
         toast.show({ message: `Deleted ${picked.length} ${plural(picked.length)}`, undo: () => actions.insert(picked) })
       },
+      moveSelected: (section) => {
+        const picked = selectedInOrder()
+        const start = endPosition(section)
+        picked.forEach((t, i) => actions.update(t.id, { section, position: start + i, rollover_count: 0 }))
+        clearSelection()
+        setExpandedId(null)
+        toast.show({
+          message: `Moved ${picked.length} ${plural(picked.length)} to ${SECTION_LABEL[section]}`,
+          undo: () =>
+            picked.forEach((t) =>
+              actions.update(t.id, { section: t.section, position: t.position, rollover_count: t.rollover_count }),
+            ),
+        })
+      },
     }
-  }, [today, timeZone, profile.data, editingId, expandedId, actions, toast, endPosition, groups, tasks, selectedIds])
+  }, [today, timeZone, profile.data, editingId, expandedId, actions, toast, endPosition, groups, tasks, selectedIds, selectedInOrder])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -215,12 +237,18 @@ function Board() {
     return groups[section]?.[group] ?? []
   }
 
-  const onDragStart = ({ active }: DragStartEvent) => setDragging((active.data.current?.task as Task) ?? null)
+  const onDragStart = ({ active }: DragStartEvent) => {
+    const task = active.data.current?.task as Task | undefined
+    if (!task) return setDragging(null)
+    // Grabbing a selected task carries the whole selection along.
+    setDragging({ task, group: selectedIds.has(task.id) ? selectedInOrder() : [task] })
+  }
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
+    const group = dragging?.group ?? []
     setDragging(null)
     const task = active.data.current?.task as Task | undefined
-    if (!task || !over || over.id === active.id) return
+    if (!task || !over || over.id === active.id || group.length === 0) return
 
     let target: string
     let overIndex: number
@@ -238,24 +266,39 @@ function Board() {
       overIndex = over.data.current?.sortable?.index as number
     }
     // Only rollover makes a task carried over; dragging can't, so drops there land in the main list.
-    if (target.endsWith(':carried') && task.rollover_count === 0) {
+    if (target.endsWith(':carried') && group.some((t) => t.rollover_count === 0)) {
       target = target.replace(':carried', ':fresh')
       overIndex = listFor(target).length
     }
-
 
     const list = listFor(target)
     const reordered =
       source === target
         ? arrayMove(list, list.findIndex((t) => t.id === task.id), overIndex)
         : [...list.slice(0, overIndex), task, ...list.slice(overIndex)]
+    // The group lands where the grabbed task was dropped, between the nearest tasks that aren't moving.
+    const moving = new Set(group.map((t) => t.id))
     const at = reordered.findIndex((t) => t.id === task.id)
-    const position = positionBetween(reordered[at - 1]?.position, reordered[at + 1]?.position)
+    const before = reordered.slice(0, at).findLast((t) => !moving.has(t.id))
+    const after = reordered.slice(at + 1).find((t) => !moving.has(t.id))
+    const positions = positionsBetween(before?.position, after?.position, group.length)
     const section = target.split(':')[0] as SectionId
-    const patch: TaskPatch = { position }
-    if (section !== task.section) patch.section = section
-    if ((target.endsWith(':fresh') || section !== 'daily') && task.rollover_count > 0) patch.rollover_count = 0
-    actions.update(task.id, patch)
+    group.forEach((t, i) => {
+      const patch: TaskPatch = { position: positions[i] }
+      if (section !== t.section) patch.section = section
+      if ((target.endsWith(':fresh') || section !== 'daily') && t.rollover_count > 0) patch.rollover_count = 0
+      actions.update(t.id, patch)
+    })
+    if (group.length > 1) {
+      setSelection(new Set())
+      toast.show({
+        message: `Moved ${group.length} tasks${section !== task.section ? ` to ${SECTION_LABEL[section]}` : ''}`,
+        undo: () =>
+          group.forEach((t) =>
+            actions.update(t.id, { section: t.section, position: t.position, rollover_count: t.rollover_count }),
+          ),
+      })
+    }
   }
 
   const doneToday = SECTIONS.reduce((n, s) => n + groups[s].done.length, 0)
@@ -307,35 +350,72 @@ function Board() {
               <Section key={s} section={s} groups={groups[s]} />
             ))}
           </main>
-          <DragOverlay dropAnimation={null}>{dragging && <TaskRowPreview task={dragging} />}</DragOverlay>
+          <DragOverlay dropAnimation={null}>
+            {dragging && <TaskRowPreview task={dragging.task} count={dragging.group.length} />}
+          </DragOverlay>
         </DndContext>
       </div>
 
-      {selectedIds.size > 0 && (
-        <div
-          data-selection-bar
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] md:pb-6"
-        >
-          <div className="animate-rise-in pointer-events-auto flex items-center gap-1 rounded-full bg-stone-900 py-1.5 pr-1.5 pl-5 text-sm text-stone-50 shadow-lg dark:bg-stone-100 dark:text-stone-900">
-            <span className="mr-2">{selectedIds.size} selected</span>
-            <button type="button" onClick={value.completeSelected} className="flex h-8 items-center gap-1.5 rounded-full px-3 font-medium hover:bg-white/10 dark:hover:bg-black/5">
-              <CheckIcon className="size-3.5" />
-              Complete
-            </button>
-            <button type="button" onClick={value.removeSelected} className="flex h-8 items-center gap-1.5 rounded-full px-3 font-medium text-rose-300 hover:bg-white/10 dark:text-rose-600 dark:hover:bg-black/5">
-              <TrashIcon className="size-3.5" />
-              Delete
-            </button>
-            <button type="button" aria-label="Clear selection" onClick={value.clearSelection} className="grid size-8 place-items-center rounded-full text-stone-400 hover:bg-white/10 dark:text-stone-500 dark:hover:bg-black/5">
-              <CloseIcon className="size-4" />
-            </button>
-          </div>
-        </div>
-      )}
+      {selectedIds.size > 0 && <SelectionBar section={selectedInOrder()[0]?.section} />}
       {paste && <PasteImportDialog text={paste.text} section={paste.section} onClose={() => setPaste(null)} />}
       {panel === 'history' && <HistoryPanel tasks={tasks} onClose={() => setPanel(null)} />}
       {panel === 'settings' && <SettingsPanel onClose={() => setPanel(null)} />}
     </BoardContext.Provider>
+  )
+}
+
+function SelectionBar({ section }: { section: SectionId | undefined }) {
+  const { selectedIds, completeSelected, moveSelected, removeSelected, clearSelection } = useBoard()
+  const [moveMenu, setMoveMenu] = useState(false)
+  return (
+    <div
+      data-selection-bar
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] md:pb-6"
+    >
+      <div className="animate-rise-in pointer-events-auto flex items-center gap-1 rounded-full bg-stone-900 py-1.5 pr-1.5 pl-5 text-sm text-stone-50 shadow-lg dark:bg-stone-100 dark:text-stone-900">
+        <span className="mr-2">{selectedIds.size} selected</span>
+        <button type="button" onClick={completeSelected} className="flex h-8 items-center gap-1.5 rounded-full px-3 font-medium hover:bg-white/10 dark:hover:bg-black/5">
+          <CheckIcon className="size-3.5" />
+          Complete
+        </button>
+        <div className="relative">
+          <button
+            type="button"
+            aria-expanded={moveMenu}
+            onClick={() => setMoveMenu((open) => !open)}
+            className="flex h-8 items-center gap-1.5 rounded-full px-3 font-medium hover:bg-white/10 dark:hover:bg-black/5"
+          >
+            <ArrowRightIcon className="size-3.5" />
+            Move
+          </button>
+          {moveMenu && (
+            <div className="animate-rise-in absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 flex-col rounded-xl bg-stone-900 p-1 shadow-lg dark:bg-stone-100">
+              {SECTIONS.filter((s) => s !== section).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => {
+                    setMoveMenu(false)
+                    moveSelected(s)
+                  }}
+                  className="flex h-9 items-center gap-2 rounded-lg px-3 text-left whitespace-nowrap hover:bg-white/10 dark:hover:bg-black/5"
+                >
+                  <span className={`size-2 rounded-full ${ACCENT[s].bg}`} />
+                  {SECTION_LABEL[s]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button type="button" onClick={removeSelected} className="flex h-8 items-center gap-1.5 rounded-full px-3 font-medium text-rose-300 hover:bg-white/10 dark:text-rose-600 dark:hover:bg-black/5">
+          <TrashIcon className="size-3.5" />
+          Delete
+        </button>
+        <button type="button" aria-label="Clear selection" onClick={clearSelection} className="grid size-8 place-items-center rounded-full text-stone-400 hover:bg-white/10 dark:text-stone-500 dark:hover:bg-black/5">
+          <CloseIcon className="size-4" />
+        </button>
+      </div>
+    </div>
   )
 }
 

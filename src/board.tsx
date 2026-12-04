@@ -18,6 +18,7 @@ export interface BoardActions {
   clearSelection: () => void
   completeSelected: () => void
   removeSelected: () => void
+  moveSelected: (section: Section) => void
 }
 
 export interface BoardValue extends BoardActions {

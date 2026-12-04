@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, diffDays, formatShort, localDate, msUntilNextMidnight } from './dates'
-import { compareTasks, groupSection, isStale, rollOver } from './rollover'
+import { compareTasks, groupSection, isStale, positionsBetween, rollOver } from './rollover'
 import type { Task } from './types'
 
 function task(partial: Partial<Task>): Task {
@@ -111,5 +111,16 @@ describe('dates', () => {
     const now = new Date('2026-11-01T04:00:00Z') // 00:00 EDT
     const hours = msUntilNextMidnight('America/New_York', now) / 3_600_000
     expect(Math.round(hours)).toBe(25)
+  })
+})
+
+describe('positionsBetween', () => {
+  it('spaces a group evenly between neighbours', () => {
+    expect(positionsBetween(1, 2, 3)).toEqual([1.25, 1.5, 1.75])
+  })
+  it('fits a group before the first task or after the last', () => {
+    expect(positionsBetween(undefined, 5, 2)).toEqual([3, 4])
+    expect(positionsBetween(5, undefined, 2)).toEqual([6, 7])
+    expect(positionsBetween(undefined, undefined, 2)).toEqual([0, 1])
   })
 })

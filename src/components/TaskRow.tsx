@@ -1,3 +1,4 @@
+import { useDndContext } from '@dnd-kit/core'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
@@ -181,6 +182,8 @@ export function TaskRow({ task, containerId }: { task: Task; containerId: string
     id: task.id,
     data: { containerId, task },
   })
+  const { active } = useDndContext()
+  const draggedAlong = selected && !isDragging && !!active && selectedIds.has(String(active.id))
   const editing = editingId === task.id
   const expanded = expandedId === task.id
   const stale = isStale(task, staleAfterDays)
@@ -279,7 +282,7 @@ export function TaskRow({ task, containerId }: { task: Task; containerId: string
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative ${isDragging ? 'z-10 opacity-40' : ''}`}
+      className={`relative ${isDragging ? 'z-10 opacity-40' : draggedAlong ? 'opacity-40' : ''}`}
     >
       <div
         aria-hidden="true"
@@ -395,11 +398,16 @@ export function TaskRow({ task, containerId }: { task: Task; containerId: string
 }
 
 /** Static copy of a row shown under the pointer while dragging. */
-export function TaskRowPreview({ task }: { task: Task }) {
+export function TaskRowPreview({ task, count = 1 }: { task: Task; count?: number }) {
   return (
-    <div className="flex min-h-11 items-center gap-2.5 rounded-xl bg-white px-3 py-1.5 shadow-lg ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-700">
+    <div className="relative flex min-h-11 items-center gap-2.5 rounded-xl bg-white px-3 py-1.5 shadow-lg ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-700">
       <span className={`size-[22px] shrink-0 rounded-full border-2 border-stone-300 dark:border-stone-600`} />
       <span className="text-[15px]">{task.title}</span>
+      {count > 1 && (
+        <span className="absolute -top-2 -right-2 grid h-6 min-w-6 place-items-center rounded-full bg-sky-500 px-1.5 text-xs font-semibold text-white shadow">
+          {count}
+        </span>
+      )}
     </div>
   )
 }

@@ -49,8 +49,16 @@ export function groupSection(tasks: Task[], section: Section, today: ISODate, ti
 
 /** Position that places an item between two neighbours (either may be missing). */
 export function positionBetween(before: number | undefined, after: number | undefined): number {
-  if (before === undefined && after === undefined) return 0
-  if (before === undefined) return after! - 1
-  if (after === undefined) return before + 1
-  return (before + after) / 2
+  return positionsBetween(before, after, 1)[0]
+}
+
+/** `count` increasing positions that fit, in order, between two neighbours. */
+export function positionsBetween(before: number | undefined, after: number | undefined, count: number): number[] {
+  const at = (i: number) => {
+    if (before === undefined && after === undefined) return i
+    if (before === undefined) return after! - count + i
+    if (after === undefined) return before + 1 + i
+    return before + ((after - before) * (i + 1)) / (count + 1)
+  }
+  return Array.from({ length: count }, (_, i) => at(i))
 }

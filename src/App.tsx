@@ -372,9 +372,12 @@ function SelectionBar({ section }: { section: SectionId | undefined }) {
       data-selection-bar
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] md:pb-6"
     >
-      <div className="animate-rise-in pointer-events-auto flex items-center gap-1 rounded-full bg-stone-900 py-1.5 pr-1.5 pl-5 text-sm text-stone-50 shadow-lg dark:bg-stone-100 dark:text-stone-900">
-        <span className="mr-2">{selectedIds.size} selected</span>
-        <button type="button" onClick={completeSelected} className="flex h-8 items-center gap-1.5 rounded-full px-3 font-medium hover:bg-white/10 dark:hover:bg-black/5">
+      <div className="animate-rise-in pointer-events-auto flex items-center gap-0.5 rounded-full bg-stone-900 py-1.5 pr-1.5 pl-4 text-sm sm:gap-1 sm:pl-5 text-stone-50 shadow-lg dark:bg-stone-100 dark:text-stone-900">
+        <span className="mr-1 tabular-nums sm:mr-2">
+          {selectedIds.size}
+          <span className="max-[420px]:hidden"> selected</span>
+        </span>
+        <button type="button" onClick={completeSelected} className="flex h-8 items-center gap-1.5 rounded-full px-2.5 font-medium sm:px-3 hover:bg-white/10 dark:hover:bg-black/5">
           <CheckIcon className="size-3.5" />
           Complete
         </button>
@@ -383,7 +386,7 @@ function SelectionBar({ section }: { section: SectionId | undefined }) {
             type="button"
             aria-expanded={moveMenu}
             onClick={() => setMoveMenu((open) => !open)}
-            className="flex h-8 items-center gap-1.5 rounded-full px-3 font-medium hover:bg-white/10 dark:hover:bg-black/5"
+            className="flex h-8 items-center gap-1.5 rounded-full px-2.5 font-medium sm:px-3 hover:bg-white/10 dark:hover:bg-black/5"
           >
             <ArrowRightIcon className="size-3.5" />
             Move
@@ -407,7 +410,7 @@ function SelectionBar({ section }: { section: SectionId | undefined }) {
             </div>
           )}
         </div>
-        <button type="button" onClick={removeSelected} className="flex h-8 items-center gap-1.5 rounded-full px-3 font-medium text-rose-300 hover:bg-white/10 dark:text-rose-600 dark:hover:bg-black/5">
+        <button type="button" onClick={removeSelected} className="flex h-8 items-center gap-1.5 rounded-full px-2.5 font-medium sm:px-3 text-rose-300 hover:bg-white/10 dark:text-rose-600 dark:hover:bg-black/5">
           <TrashIcon className="size-3.5" />
           Delete
         </button>

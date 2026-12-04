@@ -12,6 +12,7 @@ import { CheckIcon, GripIcon, MoreIcon, TrashIcon } from './icons'
 import { StaleCard } from './StaleCard'
 
 const SWIPE_DELETE_PX = 96
+const LONG_PRESS_MS = 450
 
 function focusSibling(from: HTMLElement, delta: number): HTMLElement | undefined {
   const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-task-row]'))
@@ -191,6 +192,10 @@ export function TaskRow({ task, containerId }: { task: Task; containerId: string
   const [dx, setDx] = useState(0)
   const [swiping, setSwiping] = useState(false)
   const swipe = useRef<{ x: number; y: number; active: boolean } | null>(null)
+  const pressTimer = useRef<number | undefined>(undefined)
+  /** The current touch already selected the task, so its click must not act again. */
+  const pressed = useRef(false)
+  const pointerType = useRef('mouse')
   const rowRef = useRef<HTMLDivElement>(null)
   const wasEditing = useRef(false)
 
@@ -202,15 +207,36 @@ export function TaskRow({ task, containerId }: { task: Task; containerId: string
     wasEditing.current = editing
   }, [editing])
 
+  useEffect(() => () => window.clearTimeout(pressTimer.current), [])
+
+  const cancelPress = () => {
+    window.clearTimeout(pressTimer.current)
+    pressTimer.current = undefined
+  }
+
   const onPointerDown = (e: PointerEvent) => {
+    pointerType.current = e.pointerType
+    pressed.current = false
     if (e.pointerType !== 'touch' || editing) return
     swipe.current = { x: e.clientX, y: e.clientY, active: false }
+    if (!(e.target as HTMLElement).closest('[aria-label="Drag to reorder"], input, textarea, select')) {
+      // Touch has no shift key: holding a task selects it instead.
+      pressTimer.current = window.setTimeout(() => {
+        pressTimer.current = undefined
+        pressed.current = true
+        swipe.current = null
+        setEditingId(null)
+        select(task.id, 'toggle')
+        navigator.vibrate?.(10)
+      }, LONG_PRESS_MS)
+    }
   }
   const onPointerMove = (e: PointerEvent) => {
     const s = swipe.current
     if (!s) return
     const ddx = e.clientX - s.x
     const ddy = e.clientY - s.y
+    if (Math.abs(ddx) > 10 || Math.abs(ddy) > 10) cancelPress()
     if (!s.active) {
       if (Math.abs(ddy) > 10) swipe.current = null
       else if (ddx < -10 && Math.abs(ddx) > Math.abs(ddy)) {
@@ -223,6 +249,7 @@ export function TaskRow({ task, containerId }: { task: Task; containerId: string
     setDx(Math.min(0, ddx))
   }
   const onPointerEnd = () => {
+    cancelPress()
     const s = swipe.current
     swipe.current = null
     setSwiping(false)
@@ -303,9 +330,19 @@ export function TaskRow({ task, containerId }: { task: Task; containerId: string
           // Keep shift-click from selecting page text.
           if (e.shiftKey) e.preventDefault()
         }}
+        onContextMenu={(e) => {
+          if (pointerType.current === 'touch') e.preventDefault()
+        }}
         onClickCapture={(e) => {
+          if (pressed.current) {
+            pressed.current = false
+            e.preventDefault()
+            e.stopPropagation()
+            return
+          }
           if ((e.target as HTMLElement).closest('[aria-label="Drag to reorder"]')) return
-          if (e.shiftKey || e.metaKey || e.ctrlKey) {
+          const touchSelecting = pointerType.current === 'touch' && selectedIds.size > 0 && !editing
+          if (e.shiftKey || e.metaKey || e.ctrlKey || touchSelecting) {
             e.preventDefault()
             e.stopPropagation()
             setEditingId(null)
@@ -346,7 +383,7 @@ export function TaskRow({ task, containerId }: { task: Task; containerId: string
             <TitleEditor task={task} onDone={() => setEditingId(null)} />
           ) : (
             // Narrow rows (three columns on small laptops/tablets) put the date under the title.
-            <div className="flex min-w-0 flex-1 flex-col items-start gap-1 py-1 @[19rem]:flex-row @[19rem]:items-center @[19rem]:gap-1.5 @[19rem]:py-0">
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-1 py-1 [-webkit-touch-callout:none] max-md:select-none @[19rem]:flex-row @[19rem]:items-center @[19rem]:gap-1.5 @[19rem]:py-0">
               <button
                 type="button"
                 onClick={() => setEditingId(task.id)}

@@ -11,7 +11,7 @@ A calm to-do list for the browser and iPhone (as an installable web app). Tasks 
 - **Complete** with the checkbox. Finished tasks collect in a small **Done today** group.
 - **Delete** with a swipe left on mobile, the trash icon or `⌫` on desktop. Every delete can be undone (button or `z`).
 - **Drag to reorder**, or drag into another section. Order is always manual; dates never reorder tasks.
-- **Select several** with shift-click (range) or ⌘/Ctrl-click within a section, then complete or delete them together.
+- **Select several** with shift-click (range) or ⌘/Ctrl-click within a section; on iPhone, press and hold a task, then tap others to add or remove them. Complete, delete or move them together, or drag any selected task to carry the whole selection.
 - **Carried over** (Daily only). Rolled-over tasks get their own group with a quiet "from Tue" hint. Nothing turns red and nothing is labelled "overdue". Long-term and Reminders tasks simply stay where they are.
 - **Stale prompt.** A Daily task carried 7+ days (configurable) asks "Still want this?" with Keep / Move to Long-term / Delete.
 - **History** of the last 30 days, with "Restore to today".
